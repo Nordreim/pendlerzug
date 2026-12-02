@@ -1,7 +1,7 @@
 // Datenquelle: Transitous (MOTIS-API, https://transitous.org)
 // Liefert Verbindungen im einheitlichen Format (siehe providers/index.js).
 
-import { STATIONS, stationByKey } from '../stations.js?v=20261202a';
+import { STATIONS, stationByKey } from '../stations.js?v=20261202b';
 
 const BASE = 'https://api.transitous.org/api/v1';
 const LOOKBACK_MIN = 40; // verspätete Züge mit früherer Planzeit mit erfassen
@@ -154,6 +154,7 @@ const TRANSFER_MIN = 1; // darunter ist der Anschluss weg
 const TRANSFER_MIN_WAIT_MIN = 3; // Mindest-Umsteigezeit
 const MIN_LEAD_MIN = 18; // Hbf -> Stade: früheste RE5-Abfahrt in Harburg nach Startzeit
 const MAX_TRANSFERS = 2;
+const EXTRA_DIRECTS = 6;
 const TRANSFER_ROUTES = {
   'hbf>stade': { feederLines: ['S3', 'S5'], connLines: ['RE5'], feederType: 'S', connType: 'RE' },
   'stade>hbf': { feederLines: ['RE5'], connLines: ['S3', 'S5'], feederType: 'RE', connType: 'S' },
@@ -372,7 +373,8 @@ export const transitousProvider = {
 
     const result = [];
     let i = 0;
-    while (i < candidates.length && result.length < count) {
+    const poolSize = count + EXTRA_DIRECTS; // Reserve, um Umstiege gegen spätere Direktzüge zu prüfen
+    while (i < candidates.length && result.length < poolSize) {
       const batch = [];
       while (i < candidates.length && batch.length < BATCH) {
         const st = candidates[i++];
@@ -386,7 +388,7 @@ export const transitousProvider = {
           skipGroups.add(groupKey(st));
           continue;
         }
-        if (result.length >= count) continue;
+        if (result.length >= poolSize) continue;
         const reachesAny = arrivals.some((a) => a.planned || a.expected);
         if (onlyReachingDestination && !reachesAny) {
           // Endet die Fahrt nicht an einem unserer Bahnhöfe, ist keine Weiterfahrt möglich:
@@ -420,6 +422,8 @@ export const transitousProvider = {
         });
       }
     }
+    const directsAll = result.slice();
+    const baseIds = new Set(directsAll.slice(0, count).map((c) => c.id));
     // Umsteigeverbindungen über Hamburg-Harburg ergänzen (Stade <-> Hamburg Hbf)
     let transfers = [];
     const transferDest = dests.find((d) => TRANSFER_ROUTES[`${start.key}>${d.key}`]);
@@ -455,14 +459,17 @@ export const transitousProvider = {
     };
     const depKey = (c) => minute(c.expectedDeparture);
     // Umstieg nur, wenn bei gleicher Ankunftsminute die Abfahrt später ist als bei der Direktverbindung
+    const rivalIds = new Set();
     const filtered = result.filter((c) => {
       if (c.kind !== 'transfer') return true;
       const a = c.arrivals.find((x) => x.stationKey === c.dest.stationKey);
       const ta = minute(a?.expectedArrival);
-      return !result.some((d) => d.kind !== 'transfer' && !d.cancelled
+      const rival = result.find((d) => d.kind !== 'transfer' && !d.cancelled
         && minute(d.arrivals.find((x) => x.stationKey === c.dest.stationKey)?.expectedArrival) === ta
         && depKey(d) >= depKey(c));
-    });
+      if (rival) rivalIds.add(rival.id);
+      return !rival;
+    }).filter((c) => c.kind === 'transfer' || baseIds.has(c.id) || rivalIds.has(c.id));
     filtered.sort((a, b) => {
       const ka = arrKey(a); const kb = arrKey(b);
       const na = Number.isNaN(ka); const nb = Number.isNaN(kb);

@@ -1,5 +1,5 @@
-import { STATIONS, LINES, stationByKey, lineHints } from './stations.js?v=20261202a';
-import { getProvider } from './providers/index.js?v=20261202a';
+import { STATIONS, LINES, stationByKey, lineHints } from './stations.js?v=20261202b';
+import { getProvider } from './providers/index.js?v=20261202b';
 
 const TZ = 'Europe/Berlin';
 const RESULT_COUNT = 4;
