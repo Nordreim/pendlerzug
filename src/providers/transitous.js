@@ -1,7 +1,7 @@
 // Datenquelle: Transitous (MOTIS-API, https://transitous.org)
 // Liefert Verbindungen im einheitlichen Format (siehe providers/index.js).
 
-import { STATIONS, stationByKey } from '../stations.js?v=20261126a';
+import { STATIONS, stationByKey } from '../stations.js?v=20261202a';
 
 const BASE = 'https://api.transitous.org/api/v1';
 const LOOKBACK_MIN = 40; // verspätete Züge mit früherer Planzeit mit erfassen
@@ -445,8 +445,32 @@ export const transitousProvider = {
         });
       }
     }
-    result.sort((a, b) => new Date(a.expectedDeparture) - new Date(b.expectedDeparture));
-    return { connections: result.slice(0, count) };
+    // Sortierung nach Ankunft am letzten Zielbahnhof in Fahrtrichtung; bei gleicher Ankunftsminute
+    // später abfahrende zuerst; ohne Ankunft (n.V.) ans Ende, dort nach Abfahrt
+    const lastDest = dests.reduce((m, d) => (!m || Math.abs(d.order - start.order) > Math.abs(m.order - start.order) ? d : m), null);
+    const minute = (iso) => (iso ? Math.floor(ms(iso) / 60000) : NaN);
+    const arrKey = (c) => {
+      const a = c.arrivals.find((x) => x.stationKey === lastDest?.key);
+      return a ? minute(a.expectedArrival || (c.cancelled ? a.plannedArrival : null)) : NaN;
+    };
+    const depKey = (c) => minute(c.expectedDeparture);
+    // Umstieg nur, wenn bei gleicher Ankunftsminute die Abfahrt später ist als bei der Direktverbindung
+    const filtered = result.filter((c) => {
+      if (c.kind !== 'transfer') return true;
+      const a = c.arrivals.find((x) => x.stationKey === c.dest.stationKey);
+      const ta = minute(a?.expectedArrival);
+      return !result.some((d) => d.kind !== 'transfer' && !d.cancelled
+        && minute(d.arrivals.find((x) => x.stationKey === c.dest.stationKey)?.expectedArrival) === ta
+        && depKey(d) >= depKey(c));
+    });
+    filtered.sort((a, b) => {
+      const ka = arrKey(a); const kb = arrKey(b);
+      const na = Number.isNaN(ka); const nb = Number.isNaN(kb);
+      if (na !== nb) return na ? 1 : -1;
+      if (na) return depKey(a) - depKey(b);
+      return ka - kb || depKey(b) - depKey(a);
+    });
+    return { connections: filtered.slice(0, count) };
   },
 };
 
