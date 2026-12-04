@@ -278,3 +278,4 @@ details[open] > .lage-summary .lage-mini { visibility: hidden; }
 .umst.tight { background: #fff3c4; border-color: #ecc94b; color: #7a5200; }
 .umst.lost { background: var(--bad-bg); border-color: #f3b4bb; color: var(--bad); }
 .conn.lostconn .arrivals .v, .conn.lostconn .grid .cell:last-child .v { color: var(--bad); }
+.note.warn { color: var(--late); background: var(--late-bg); border-radius: 8px; padding: 7px 10px; margin: 0; font-weight: 600; font-size: 0.84rem; }

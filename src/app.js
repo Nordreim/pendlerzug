@@ -1,5 +1,5 @@
-import { STATIONS, LINES, stationByKey, lineHints } from './stations.js?v=20261202b';
-import { getProvider } from './providers/index.js?v=20261202b';
+import { STATIONS, LINES, stationByKey, lineHints } from './stations.js?v=20261204a';
+import { getProvider } from './providers/index.js?v=20261204a';
 
 const TZ = 'Europe/Berlin';
 const RESULT_COUNT = 4;
@@ -184,6 +184,8 @@ function arrivalInfo(c, ar) {
   return { time, late, sub };
 }
 
+const BIG_DELAY_MIN = 15;
+
 function connectionHtml(c) {
   const line = LINES.find((l) => l.key === c.line);
   const delay = c.plannedDeparture && c.expectedDeparture
@@ -194,6 +196,10 @@ function connectionHtml(c) {
   else if (!c.realtime) status = '<span class="status plan">Plandaten</span>';
   else if (delay > 0) status = `<span class="status late">+${delay} min</span>`;
   else status = '<span class="status ok">pünktlich</span>';
+
+  const bigDelay = !c.cancelled && c.realtime && delay >= BIG_DELAY_MIN;
+  const delayNote = bigDelay
+    ? `<p class="note warn">Verspätung von ${delay} min: Möglicherweise fährt der Zug nur ab einem späteren Halt oder fällt teilweise aus. Bitte zusätzlich im DB Navigator prüfen.</p>` : '';
 
   const depCells = `
       <div class="cell"><span class="k">Geplant</span><span class="v tnum">${t(c.plannedDeparture) ?? '–'}</span></div>
@@ -207,14 +213,14 @@ function connectionHtml(c) {
     body = `<div class="grid">${depCells}
       <div class="cell"><span class="k">An ${esc(shortName(ar.stationName))}</span>
         <span class="v tnum${info.time ? (info.late ? ' late' : '') : ' muted'}">${info.time ?? 'n.V.'}</span></div>
-    </div>${info.sub ? `<p class="note">${info.sub}.</p>` : ''}`;
+    </div>${info.sub ? `<p class="note">${info.sub}.</p>` : ''}${delayNote}`;
   } else {
     const rows = c.arrivals.map((ar) => {
       const info = arrivalInfo(c, ar);
       return `<div class="row"><span class="k">An ${esc(ar.stationName)}${info.sub ? `<span class="sub">${info.sub}</span>` : ''}</span>
         <span class="v tnum${info.time ? (info.late ? ' late' : '') : ' muted'}">${info.time ?? 'n.V.'}</span></div>`;
     }).join('');
-    body = `<div class="grid three">${depCells}</div><div class="arrivals">${rows}</div>`;
+    body = `<div class="grid three">${depCells}</div><div class="arrivals">${rows}</div>${delayNote}`;
   }
 
   if (c.kind === 'transfer') return transferHtml(c, line, status, body);

@@ -18,8 +18,8 @@
 // Für die spätere offizielle DB-API wird nur eine weitere Datei
 // (z. B. dbTimetables.js) mit derselben Funktion ergänzt.
 
-import { transitousProvider } from './transitous.js?v=20261202b';
-import { dbTimetablesProvider } from './dbTimetables.js?v=20261202b';
+import { transitousProvider } from './transitous.js?v=20261204a';
+import { dbTimetablesProvider } from './dbTimetables.js?v=20261204a';
 
 const PROVIDERS = { transitous: transitousProvider, db: dbTimetablesProvider };
 
